@@ -15,6 +15,26 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
+      - name: Extrair zip do projeto (se existir na raiz)
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -iname "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Encontrado: $ZIP_FILE — extraindo..."
+            unzip -o "$ZIP_FILE" -d extracted_tmp
+            # Se o zip criou uma subpasta única (ex: wifi-diag/), sobe o conteúdo dela
+            CONTENTS=$(ls extracted_tmp)
+            COUNT=$(echo "$CONTENTS" | wc -l)
+            if [ "$COUNT" -eq 1 ] && [ -d "extracted_tmp/$CONTENTS" ]; then
+              cp -rn "extracted_tmp/$CONTENTS"/. .
+            else
+              cp -rn extracted_tmp/. .
+            fi
+            rm -rf extracted_tmp
+            echo "Extração concluída."
+          else
+            echo "Nenhum .zip encontrado na raiz — assumindo que os arquivos já estão soltos."
+          fi
+
       - name: Diagnóstico - listar estrutura do repositório
         run: |
           echo "=== Conteúdo da raiz ==="
@@ -24,53 +44,11 @@ jobs:
           echo "=== pasta app/ presente? ==="
           test -d app && echo "SIM" || echo "NAO"
 
-      - name: Garantir settings.gradle na raiz (auto-cura)
-        run: |
-          if [ ! -f "settings.gradle" ]; then
-            printf 'rootProject.name = "WifiDiag"\ninclude '"'"':app'"'"'\n' > settings.gradle
-            echo "settings.gradle criado automaticamente (não existia no repo)."
-          fi
-
-      - name: Garantir build.gradle na raiz (auto-cura)
-        run: |
-          if [ ! -f "build.gradle" ]; then
-            cat > build.gradle << 'EOF'
-          buildscript {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-              dependencies {
-                  classpath 'com.android.tools.build:gradle:8.2.2'
-                  classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.22'
-              }
-          }
-
-          allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          task clean(type: Delete) {
-              delete rootProject.buildDir
-          }
-          EOF
-            echo "build.gradle criado automaticamente (não existia no repo)."
-          fi
-
-      - name: Garantir gradle.properties na raiz (auto-cura)
-        run: |
-          if [ ! -f "gradle.properties" ]; then
-            printf 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\n' > gradle.properties
-            echo "gradle.properties criado automaticamente (não existia no repo)."
-          fi
-
-      - name: Verificar se app/ existe (não pode ser gerado automaticamente)
+      - name: Verificar se app/ existe
         run: |
           if [ ! -d "app" ]; then
-            echo "ERRO FATAL: a pasta app/ (código-fonte) não existe no repositório."
+            echo "ERRO FATAL: a pasta app/ não foi encontrada, mesmo após extrair o zip."
+            echo "Confirme que o .zip enviado contém a pasta app/ dentro dele."
             exit 1
           fi
 
